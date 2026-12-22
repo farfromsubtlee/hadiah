@@ -133,7 +133,7 @@ const A=vec(ORIGIN.lat,ORIGIN.lon),Z=vec(TARGET.lat,TARGET.lon),OM=Math.acos(dot
 const arcP=t=>{const a=Math.sin((1-t)*OM)/Math.sin(OM),b=Math.sin(t*OM)/Math.sin(OM),h=1.012+LIFT*Math.sin(Math.PI*t);return[0,1,2].map(i=>(A[i]*a+Z[i]*b)*h)};
 const MID=arcP(.5),MR=Math.hypot(...MID),
 // yaya biraz yandan bakılır ki kavisi görünsün (yay düzlemine dik yönde ~20° kaydırma)
-  FACE=(()=>{const x=[A[1]*Z[2]-A[2]*Z[1],A[2]*Z[0]-A[0]*Z[2],A[0]*Z[1]-A[1]*Z[0]],l=Math.hypot(...x),s=x[1]>0?-1:1;const m=arcP(.6),r=Math.hypot(...m);return m.map((v,i)=>v/r*Math.cos(.34)+s*x[i]/l*Math.sin(.34))})(),
+  FACE=(()=>{const x=[A[1]*Z[2]-A[2]*Z[1],A[2]*Z[0]-A[0]*Z[2],A[0]*Z[1]-A[1]*Z[0]],l=Math.hypot(...x),s=x[1]>0?-1:1;const m=arcP(.66),r=Math.hypot(...m);return m.map((v,i)=>v/r*Math.cos(.34)+s*x[i]/l*Math.sin(.34))})(),
   FYAW=-Math.atan2(FACE[0],FACE[2]),FPIT=Math.asin(FACE[1]);
 
 // ---- Kıtalar: sadeleştirilmiş kıyı çizgileri (0,1° adım, farklar) ----
@@ -148,27 +148,30 @@ function landMask(){
 // ---- Sözleri küreye yerleştir (Fibonacci küre örnekleri) ----
 const FS=64,AW=1024,ROW=96,FONT='700 '+FS+'px Quicksand, "Trebuchet MS", sans-serif';
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
-const width=new Float32Array(4);let items=[];
+const width=new Float32Array(4);let items=[],landTex=null;
 // tür: 0 söz, 1 yıldız-söz, 2 yay parçası, 3 yay üstü ışık, 4 halka, 5 küre gövdesi+hâle, 6 patlama, 7 yaydaki söz, 8 şehir ışığı
 function add(o){o.s=o.s||(()=>{const h=rnd(1,-1),a=rnd(6.283),r=rnd(3.6,1.5),c=Math.sqrt(1-h*h);return[Math.cos(a)*c*r,h*r,Math.sin(a)*c*r]})();o.tw=o.tw??rnd(6.283);items.push(o)}
 const inFocus=(la,lo)=>(lo>24&&lo<52&&la>34&&la<47.5)||(lo>93&&lo<141&&la>-11.5&&la<8);
 function build(){
-  items=[];const land=landMask(),busy=new Uint8Array(MW*MH),L=LANDC.map(hex),S=SEAC.map(hex),g=GOLD.map(hex);
+  items=[];const land=landTex=landMask(),busy=new Uint8Array(MW*MH),L=LANDC.map(hex),S=SEAC.map(hex),g=GOLD.map(hex);
   const GA=Math.PI*(3-Math.sqrt(5)),STEP=9973,mid=MID.map(v=>v/MR);
   // bir sözün kapladığı alan: want=1 kara, 0 deniz
   const fits=(la,lo,len,h,want,need)=>{const cl=Math.max(.12,Math.cos(la*RAD)),hw=len/2/cl/RAD/360*MW,hh=h/2/RAD/180*MH,cx=(lo+180)/360*MW,cy=(90-la)/180*MH;let ok=0,all=0;
     for(let j=-1;j<=1;j++)for(let i=-6;i<=6;i++){const x=((cx+i/6*hw|0)+MW)%MW,y=clamp(cy+j*hh*.8,0,MH-1)|0,q=y*MW+x;if(busy[q])return null;all++;if(land[q]===want)ok++}
     return ok/all>=need?[cx,cy,hw,hh]:null};
   const mark=([cx,cy,hw,hh])=>{for(let y=Math.max(0,cy-hh|0);y<=Math.min(MH-1,cy+hh);y++)for(let x=Math.floor(cx-hw);x<=cx+hw;x++)busy[y*MW+((x+MW)%MW)]=1};
-  const put=(la,lo,size,want,need,cols)=>{const o=Math.random()*4|0;for(let k=0;k<4;k++){const w=want&&size<.013?[1,0,2,3][k]:(o+k)%4,f=fits(la,lo,width[w]*size,size*1.12,want,need);if(!f)continue;mark(f);
+  const put=(la,lo,size,want,need,cols)=>{const o=Math.random()*3|0;if(want){const h=size*1.17/RAD;la=(Math.round(la/h-.5)+.5)*h}
+    for(let k=0;k<4;k++){const w=k<3?[0,2,3][(o+k)%3]:1,len=(width[w]+.25)*size;let f=fits(la,lo,len,size*1.04,want,need);if(!f)continue;
+      if(want){const st=len*.07/RAD/Math.max(.12,Math.cos(la*RAD));for(let j=0;j<14;j++){const q=fits(la,lo-st,len,size*1.04,want,need);if(!q)break;f=q;lo-=st}} // solundaki söze yasla
+      mark(f);
       const p=vec(la,lo);add({k:0,p:p.map(v=>v*(want?1.006:1)),q:[Math.cos(lo*RAD),0,-Math.sin(lo*RAD)],n:p,size,w,c:cols(la,lo),d:.3+1.5*(1-dot(p,mid))/2+rnd(1.1)});return true}return false};
   const landC=(la,lo)=>L[Math.min(5,(inFocus(la,lo)?3:0)+(Math.random()**1.5*5|0))];
   // önce iki şehrin çevresi sık örneklerle, sonra dünyanın geri kalanı
   const pass=(N,sizes,only,need)=>{for(const size of sizes)for(let j=0;j<N;j++){const i=(j*STEP)%N,y=1-2*(i+.5)/N;if(only?y<-.2||y>.74:y<-.994)continue;
     const la=Math.asin(y)/RAD,lo=((i*GA/RAD+180)%360)-180;if(only!==inFocus(la,lo))continue;
     if(!land[Math.min(MH-1,(90-la)/180*MH|0)*MW+Math.min(MW-1,(lo+180)/360*MW|0)])continue;put(la,lo,size,1,need,landC)}};
-  pass(260000,[.0165,.0125,.0098,.0076,.006],true,.74);
-  pass(110000,[.030,.021,.015,.0112,.0085],false,.86);
+  pass(380000,[.0116,.0087,.0058,.0044,.0035],true,.7);
+  pass(170000,[.0204,.0136,.0102,.0068,.0051],false,.8);
   const M=2100;for(let i=0;i<M;i++){const y=1-2*(i+.5)/M,la=Math.asin(y)/RAD,lo=((i*GA/RAD+180)%360)-180;if(Math.random()<.45)put(la,lo,rnd(.022,.015),0,.97,()=>S[Math.random()*3|0])}
   B.dataset.words=items.length;
   for(let i=0;i<STARS;i++){const h=rnd(1,-1),a=rnd(6.283),r=rnd(4.6,1.9),c=Math.sqrt(1-h*h);add({k:1,p:[0,0,0],q:[1,0,0],n:[0,0,1],size:rnd(.06,.03),w:Math.random()*4|0,c:hex([...SEAC,...LANDC][Math.random()*7|0]),d:0,s:[Math.cos(a)*c*r,h*r,Math.sin(a)*c*r]})}
@@ -178,7 +181,7 @@ function build(){
   const NA=150;for(let i=0;i<NA;i++)at((i+.5)/NA,{k:2,size:1/NA,c:g[0].map((v,j)=>v+(g[1][j]-v)*Math.sin((i+.5)/NA*Math.PI))});
   for(let i=0;i<34;i++)at(i/34,{k:3,size:rnd(.017,.009),c:g[i%2]});
   for(let i=0;i<9;i++)at((i+.5)/9,{k:7,size:.021,w:i%4,c:g[1]});
-  [[A,0],[Z,1]].forEach(([p,e])=>{for(let i=0;i<3;i++)add({k:4,p:p.map(v=>v*1.014),q:[e,0,0],n:p,size:.085,w:0,c:g[0],d:e,s:[0,0,0],tw:i/3});add({k:8,p:arcP(e),q:[e,0,0],n:p,size:.05,w:0,c:g[1],d:e,s:[0,0,0]})});
+  [[A,0],[Z,1]].forEach(([p,e])=>{for(let i=0;i<3;i++)add({k:4,p:p.map(v=>v*1.014),q:[e,0,0],n:p,size:.068,w:0,c:g[0],d:e,s:[0,0,0],tw:i/3});add({k:8,p:arcP(e),q:[e,0,0],n:p,size:.034,w:0,c:g[1],d:e,s:[0,0,0]})});
   for(let i=0;i<44;i++)at(.5,{k:6,size:rnd(.03,.012),c:g[i%2],n:[rnd(6.283),rnd(1,.35),0]});
 }
 
@@ -188,7 +191,7 @@ precision highp float;precision highp sampler2D;precision highp int;
 in vec2 c;in float id;
 uniform sampler2D dat;uniform mat3 R;uniform vec2 pan;uniform vec3 proj,CA,CB;
 uniform float dist,t,since,om,arc,mg,burst,wid[4],flash;
-out vec2 uv,lc;out vec4 col;flat out int mode;out float ex;
+out vec2 uv,lc;out vec4 col;flat out int mode;out float ex;out vec3 vp;
 const float LIFT=${LIFT.toFixed(3)};
 float ez(float x){x=clamp(x,0.,1.);return x<.5?4.*x*x*x:1.-pow(-2.*x+2.,3.)/2.;}
 vec4 F(int i,int j){return texelFetch(dat,ivec2((i%256)*5+j,i/256),0);}
@@ -197,7 +200,7 @@ float sq(float x){return mix(x,.5,mg);}                    // birleşme: iki uç
 vec3 V(vec3 p){vec3 v=R*p;v.xy-=pan;v.z-=dist;return v;}
 void main(){
   int i=int(id+.5);vec4 a=F(i,0),b=F(i,1),n=F(i,2),s=F(i,3),e=F(i,4);
-  int k=int(a.w+.5),w=int(e.w+.5);float size=b.w,tw=s.w;mode=k;lc=c*2.;uv=vec2(0.);ex=0.;
+  int k=int(a.w+.5),w=int(e.w+.5);float size=b.w,tw=s.w;mode=k;lc=c*2.;uv=vec2(0.);ex=0.;vp=vec3(0.);
   vec3 X;float al=1.;vec3 rgb=e.rgb;
   if(k==0||k==1||k==7){
     float g=k==0?ez((since-n.w)/${FLY.toFixed(2)}):k==7?1.:0.;
@@ -228,7 +231,7 @@ void main(){
     X=V(a.xyz+(U*c.x+Q*c.y)*2.*size*(.25+.75*g));float on=n.w<.5?smoothstep(0.,.05,arc):smoothstep(.95,1.,arc);
     al=(1.-g)*smoothstep(0.,.12,g)*on*smoothstep(-.05,.25,dot(R*n.xyz,normalize(-V(a.xyz))))*.9;ex=g;
   }else if(k==5){                                           // küre gövdesi ve atmosfer hâlesi
-    float r=dist/sqrt(dist*dist-1.);X=V(vec3(0.))+vec3(c,0.)*2.*1.5*r;lc=c*2.*1.5;al=ez((since-2.6)/3.);
+    float r=dist/sqrt(dist*dist-1.);X=V(vec3(0.))+vec3(c,0.)*2.*1.5*r;lc=c*2.*1.5;vp=X;al=ez((since-2.6)/3.);
   }else if(k==6){                                           // altın yıldız patlaması
     float g=clamp(burst,0.,1.),r=(1.-pow(1.-g,2.6))*.42*n.y;X=V(path(.5))+vec3(cos(n.x)*r,sin(n.x)*r-.05*g*g,0.)+vec3(c,0.)*size*4.*(1.-.6*g);al=g<=0.||g>=1.?0.:1.-g*g;mode=3;
   }else{                                                    // şehir ışıkları; birleşince ortada parlar
@@ -239,7 +242,7 @@ void main(){
   gl_Position=vec4(X.x*proj.x,X.y*proj.y-proj.z*X.z,X.z>-.05?2.*max(-X.z,.01):0.,-X.z);
 }`;
 const FSH=`#version 300 es
-precision highp float;precision highp int;in vec2 uv,lc;in vec4 col;flat in int mode;in float ex;uniform sampler2D tex;out vec4 o;
+precision highp float;precision highp int;in vec2 uv,lc;in vec4 col;flat in int mode;in float ex;in vec3 vp;uniform sampler2D tex,map;uniform mat3 R;uniform vec2 pan;uniform float dist;out vec4 o;
 void main(){
   if(mode==0){float a=min(1.,texture(tex,uv).a*1.35)*col.a;o=vec4(col.rgb*a,a);return;}
   float r=length(lc);
@@ -248,6 +251,11 @@ void main(){
   if(mode==4){float a=smoothstep(.13,0.,abs(r-.86))*col.a;o=vec4(col.rgb*a,a);return;}
   float e=fwidth(r)*1.5,in1=1.-smoothstep(1.-e,1.+e*.2,r);                      // mode 5
   vec3 body=mix(vec3(.035,.032,.13),vec3(.085,.07,.27),pow(min(r,1.),2.5))+vec3(.02,.02,.06)*max(0.,dot(lc,vec2(-.45,.6)));
+  // kıtaların altındaki yumuşak ışıltı ve kıyı çizgisi
+  vec3 C=vec3(-pan,-dist),d=normalize(vp);float b=dot(d,C),h=b*b-dot(C,C)+1.;
+  if(h>0.){vec3 N=d*(b-sqrt(h))-C,P=transpose(R)*N;vec2 g=vec2(atan(P.x,P.z)/6.2831853+.5,.5-asin(clamp(P.y,-1.,1.))/3.1415927);
+    float m=textureLod(map,g,0.).r,w=textureLod(map,g,2.6).r,lit=.35+.65*smoothstep(0.,.6,dot(N,normalize(-C)));
+    body=mix(body,vec3(.235,.185,.56),smoothstep(.35,.65,m)*.8*lit)+vec3(.56,.48,1.)*(1.-smoothstep(.0,.42,abs(w-.5)))*.34*lit;}
   float rim=pow(min(r,1.),9.)*.34*in1,halo=(1.-in1)*exp(-max(r-1.,0.)*11.)*.42*smoothstep(1.5,1.2,r);
   float a=in1*.86;o=vec4(body*a+col.rgb*(rim+halo),a+halo*.35)*col.a;
 }`;
@@ -263,7 +271,7 @@ function drawAtlas(){
 function initGL(){
   const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)&&!gl.isContextLost())throw Error(gl.getShaderInfoLog(o));return o};
   pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FSH));gl.linkProgram(pr);gl.useProgram(pr);
-  for(const k of['dat','tex','R','pan','proj','CA','CB','dist','t','since','om','arc','mg','burst','wid','flash'])U[k]=gl.getUniformLocation(pr,k);
+  for(const k of['dat','tex','map','R','pan','proj','CA','CB','dist','t','since','om','arc','mg','burst','wid','flash'])U[k]=gl.getUniformLocation(pr,k);
   atlas=gl.createTexture();drawAtlas();
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   const an=gl.getExtension('EXT_texture_filter_anisotropic');if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,8);
@@ -272,7 +280,10 @@ function initGL(){
   items.forEach((o,i)=>{D.set([...o.p,o.k,...o.q,o.size,...o.n,o.d,...o.s,o.tw,...o.c,o.w],i*20);rest.set(o.k===1?o.s:o.p,i*3);order[i]=i});
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,256*5,rows,0,gl.RGBA,gl.FLOAT,D);
   for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);
-  gl.uniform1i(U.tex,0);gl.uniform1i(U.dat,1);gl.uniform1fv(U.wid,width);gl.uniform3fv(U.CA,A);gl.uniform3fv(U.CB,Z);gl.uniform1f(U.om,OM);
+  const mp=new Uint8Array(MW*MH);for(let i=0;i<mp.length;i++)mp[i]=landTex[i]*255;
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,MW,MH,0,gl.RED,gl.UNSIGNED_BYTE,mp);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.uniform1i(U.tex,0);gl.uniform1i(U.dat,1);gl.uniform1i(U.map,2);gl.uniform1fv(U.wid,width);gl.uniform3fv(U.CA,A);gl.uniform3fv(U.CB,Z);gl.uniform1f(U.om,OM);
   const lc=gl.getAttribLocation(pr,'c'),li=gl.getAttribLocation(pr,'id');
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-.5,-.5,.5,-.5,-.5,.5,.5,.5]),gl.STATIC_DRAW);gl.enableVertexAttribArray(lc);gl.vertexAttribPointer(lc,2,gl.FLOAT,false,0,0);
   ibuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,ibuf);gl.bufferData(gl.ARRAY_BUFFER,order,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(li);gl.vertexAttribPointer(li,1,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(li,1);
@@ -308,7 +319,7 @@ function label(i,p,dx,dy,op){
   const x=R[0]*p[0]+R[3]*p[1]+R[6]*p[2]-panX,y=R[1]*p[0]+R[4]*p[1]+R[7]*p[2]-panY,z=cam.dist-(R[2]*p[0]+R[5]*p[1]+R[8]*p[2]);
   if(z<.1){L[i].style.opacity=0;LO[i]=0;return}
   const sx=W/2*(1+x*cam.px/z)+dx,sy=H/2*(1-(y*cam.py/z+cam.cy))+dy;
-  L[i].style.transform=`translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(${i===0?'-100%':i===1?'0':'-50%'},-50%)`;L[i].style.opacity=op.toFixed(2);LO[i]=op;
+  L[i].style.transform=`translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px) translate(${i===0?'-100%':'-50%'},-50%)`;L[i].style.opacity=op.toFixed(2);LO[i]=op;
 }
 const facing=p=>{const z=R[2]*p[0]+R[5]*p[1]+R[8]*p[2];return clamp((z-1/cam.dist)*5)};
 const CP=[arcP(0),arcP(1),arcP(.5)];let kmText='';
@@ -321,7 +332,7 @@ function render(){
   gl.clear(gl.COLOR_BUFFER_BIT);gl.uniformMatrix3fv(U.R,false,R);gl.uniform2f(U.pan,panX,panY);gl.uniform3f(U.proj,cam.px,cam.py,cam.cy);gl.uniform1f(U.dist,cam.dist);
   gl.uniform1f(U.t,calm?1.3:clock);gl.uniform1f(U.since,s);gl.uniform1f(U.arc,arc);gl.uniform1f(U.mg,mg);gl.uniform1f(U.burst,calm?0:(m-MJ*.92)/1.5);gl.uniform1f(U.flash,flash);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);
-  const o=opened?1:0;label(0,CP[0],-14,-4,o*clamp(arc*12)*facing(CP[0])*(1-.75*mg));label(1,CP[1],14,6,o*clamp((arc-.95)*20)*facing(CP[1])*(1-.75*mg));
+  const o=opened?1:0;label(0,CP[0],-14,-4,o*clamp(arc*12)*facing(CP[0])*(1-.75*mg));label(1,CP[1],0,27,o*clamp((arc-.95)*20)*facing(CP[1])*(1-.75*mg));
   const kmOn=o*(calm?calmTap:m<ME?clamp(m*4)*clamp((ME-m)*1.6):0)*clamp((R[2]*MID[0]+R[5]*MID[1]+R[8]*MID[2])*3);
   if(kmOn>.02){const t=fmt(KM*(1-mg));if(t!==kmText)L[2].textContent=kmText=t}label(2,CP[2],0,-34-22*mg,kmOn);
 }
