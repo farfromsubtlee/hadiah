@@ -180,7 +180,11 @@ function build(){
   add({k:5,p:[0,0,0],q:[1,0,0],n:[0,0,1],size:1,w:0,c:hex('#8f7bff'),d:0,s:[0,0,0]});
   const NA=150;for(let i=0;i<NA;i++)at((i+.5)/NA,{k:2,size:1/NA,c:g[0].map((v,j)=>v+(g[1][j]-v)*Math.sin((i+.5)/NA*Math.PI))});
   for(let i=0;i<34;i++)at(i/34,{k:3,size:rnd(.017,.009),c:g[i%2]});
-  for(let i=0;i<9;i++)at((i+.5)/9,{k:7,size:.021,w:i%4,c:g[1]});
+  { // yaydaki sözler: uzunluklarına göre, aralarında eşit boşlukla dizilir
+    let len=0,q=arcP(0);for(let i=1;i<=60;i++){const r=arcP(i/60);len+=Math.hypot(r[0]-q[0],r[1]-q[1],r[2]-q[2]);q=r}
+    const ws=[0,1,2,3,0,1,2,3],sz=.021,sum=ws.reduce((k,w)=>k+width[w]*sz,0),gap=(len-sum)/ws.length;let x=0;
+    for(const w of ws){const l=width[w]*sz;at((x+l/2)/len,{k:7,size:sz,w,c:g[1]});x+=l+gap}
+  }
   [[A,0],[Z,1]].forEach(([p,e])=>{for(let i=0;i<3;i++)add({k:4,p:p.map(v=>v*1.014),q:[e,0,0],n:p,size:.068,w:0,c:g[0],d:e,s:[0,0,0],tw:i/3});add({k:8,p:arcP(e),q:[e,0,0],n:p,size:.034,w:0,c:g[1],d:e,s:[0,0,0]})});
   for(let i=0;i<44;i++)at(.5,{k:6,size:rnd(.03,.012),c:g[i%2],n:[rnd(6.283),rnd(1,.35),0]});
 }
@@ -190,7 +194,7 @@ const VS=`#version 300 es
 precision highp float;precision highp sampler2D;precision highp int;
 in vec2 c;in float id;
 uniform sampler2D dat;uniform mat3 R;uniform vec2 pan;uniform vec3 proj,CA,CB;
-uniform float dist,t,since,om,arc,mg,burst,wid[4],flash;
+uniform float dist,t,since,om,arc,mg,burst,wid[4],flash,fc;
 out vec2 uv,lc;out vec4 col;flat out int mode;out float ex;out vec3 vp;
 const float LIFT=${LIFT.toFixed(3)};
 float ez(float x){x=clamp(x,0.,1.);return x<.5?4.*x*x*x:1.-pow(-2.*x+2.,3.)/2.;}
@@ -205,7 +209,7 @@ void main(){
   if(k==0||k==1||k==7){
     float g=k==0?ez((since-n.w)/${FLY.toFixed(2)}):k==7?1.:0.;
     vec3 P=a.xyz,T=b.xyz,N=n.xyz;
-    if(k==7){float x=fract(b.x+t*.022),y=sq(x);P=path(y);T=normalize(path(min(y+.01,1.))-path(max(y-.01,0.)));N=normalize(P);P+=N*.03;al=smoothstep(0.,.08,x)*smoothstep(1.,.92,x)*step(x,arc)*(1.-smoothstep(.2,.7,mg))*.95;}
+    if(k==7){float x=fract(b.x+t*.012),y=sq(x);P=path(y);T=normalize(path(min(y+.01,1.))-path(max(y-.01,0.)));N=normalize(P);P+=N*.006+cross(N,T)*.024;al=smoothstep(0.,.08,x)*smoothstep(1.,.92,x)*step(x,arc)*(1.-smoothstep(.2,.7,mg))*.95;}
     float q=1.-g,sw=q*g*1.1;
     vec3 W=mix(s.xyz,P,g)+sw*vec3(sin(tw),cos(tw),sin(tw*2.))+q*.05*vec3(sin(t*.5+tw),sin(t+tw),0.);
     vec3 v=V(W);T=R*T;N=R*N;
@@ -219,13 +223,13 @@ void main(){
     float depth=-v.z;
     if(k==0){float f=face<0.?.3:smoothstep(-.05,.55,face);rgb*=mix(.85,.42+.68*f,g);al=mix(.55,face<0.?.5:.25+.75*smoothstep(0.,.3,face),g);}
     if(k==1)al=.45*smoothstep(dist-.6,dist+1.2,depth)*(.72+.28*sin(t*.8+tw));
-    al*=smoothstep(.12,.5,depth);mode=k==7?0:k==1?0:0;
+    if(k==0)al*=1.-.62*fc;al*=smoothstep(.12,.5,depth);mode=k==7?0:k==1?0:0;
   }else if(k==2){                                           // ışık yayı
     float x=b.x+c.x*size*1.04;vec3 p=V(path(sq(x))),p0=V(path(sq(max(x-.004,0.)))),p1=V(path(sq(min(x+.004,1.))));
     vec2 d=p1.xy/-p1.z-p0.xy/-p0.z;d=length(d)>1e-7?normalize(d):vec2(1.,0.);
-    X=p+vec3(-d.y,d.x,0.)*c.y*.085*(1.+.5*flash);al=smoothstep(x-.001,x+.02,arc*1.03)*(.8+.2*sin(x*24.-t*3.))*smoothstep(1.,.93,mg);ex=flash;
+    X=p+vec3(-d.y,d.x,0.)*c.y*.085*(1.-.55*fc)*(1.+.5*flash);al=smoothstep(x-.001,x+.02,arc*1.03)*(.8+.2*sin(x*24.-t*3.))*smoothstep(1.,.93,mg);ex=flash;
   }else if(k==3){                                           // yay üstünde akan ışıklar
-    float x=fract(b.x+t*.06);X=V(path(sq(x)))+vec3(c,0.)*size*4.;al=smoothstep(0.,.05,x)*smoothstep(1.,.95,x)*step(x,arc)*(.65+.35*sin(t*3.+tw))*(1.-.7*mg);
+    float x=fract(b.x+t*.06);X=V(path(sq(x)))+vec3(c,0.)*size*4.*(1.-.5*fc);al=smoothstep(0.,.05,x)*smoothstep(1.,.95,x)*step(x,arc)*(.65+.35*sin(t*3.+tw))*(1.-.7*mg);
   }else if(k==4){                                           // nefes alan halkalar
     vec3 U=normalize(cross(vec3(0.,1.,0.),n.xyz)),Q=cross(n.xyz,U);float g=fract(t*.28+tw);
     X=V(a.xyz+(U*c.x+Q*c.y)*2.*size*(.25+.75*g));float on=n.w<.5?smoothstep(0.,.05,arc):smoothstep(.95,1.,arc);
@@ -235,7 +239,7 @@ void main(){
   }else if(k==6){                                           // altın yıldız patlaması
     float g=clamp(burst,0.,1.),r=(1.-pow(1.-g,2.6))*.42*n.y;X=V(path(.5))+vec3(cos(n.x)*r,sin(n.x)*r-.05*g*g,0.)+vec3(c,0.)*size*4.*(1.-.6*g);al=g<=0.||g>=1.?0.:1.-g*g;mode=3;
   }else{                                                    // şehir ışıkları; birleşince ortada parlar
-    X=V(path(sq(b.x)))+vec3(c,0.)*size*(3.2+2.6*mg+2.*flash)*(1.+.08*sin(t*2.+n.w*2.));al=n.w<.5?smoothstep(0.,.04,arc):smoothstep(.95,1.,arc);mode=3;
+    X=V(path(sq(b.x)))+vec3(c,0.)*size*(3.2+2.6*mg+2.*flash)*(1.-.45*fc)*(1.+.08*sin(t*2.+n.w*2.));al=n.w<.5?smoothstep(0.,.04,arc):smoothstep(.95,1.,arc);mode=3;
   }
   if(al<.003){gl_Position=vec4(2.,2.,2.,1.);return;}
   col=vec4(rgb,al);
@@ -271,7 +275,7 @@ function drawAtlas(){
 function initGL(){
   const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)&&!gl.isContextLost())throw Error(gl.getShaderInfoLog(o));return o};
   pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FSH));gl.linkProgram(pr);gl.useProgram(pr);
-  for(const k of['dat','tex','map','R','pan','proj','CA','CB','dist','t','since','om','arc','mg','burst','wid','flash'])U[k]=gl.getUniformLocation(pr,k);
+  for(const k of['dat','tex','map','R','pan','proj','CA','CB','dist','t','since','om','arc','mg','burst','wid','flash','fc'])U[k]=gl.getUniformLocation(pr,k);
   atlas=gl.createTexture();drawAtlas();
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   const an=gl.getExtension('EXT_texture_filter_anisotropic');if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,8);
@@ -308,9 +312,25 @@ function openedAt(){t0=clock;idle=99}
 function autopilot(dt){
   const s=clock-t0,off=wrap(yaw-FYAW);
   if(s<ARC_AT+ARC_T+2){const e=1-Math.exp(-dt*(s<3?.35:.95));yaw-=off*e;zoom+=(1-zoom)*(1-Math.exp(-dt*.75));pitch+=(FPIT-pitch)*e;panX-=panX*e;panY-=panY*e;return}
-  // yavaşça döner; iki şehir karşıya gelince oyalanıp hafifçe yaklaşır
-  const near=Math.pow(.5+.5*Math.cos(off),5),e=1-Math.exp(-dt*1.1);
-  yaw+=dt*(.014+.32*Math.pow(1-near,1.2));zoom+=(1+.1*near-zoom)*e;pitch+=(FPIT*(.35+.65*near)-pitch)*e;panX-=panX*e;panY-=panY*e;
+  if(tour<0){ // küre döner; iki şehir karşıya gelince yolculuk başlar
+    const near=Math.pow(.5+.5*Math.cos(off),5),e=1-Math.exp(-dt*1.1);
+    wait-=dt;if(wait<0&&near>.93){tour=0;return}
+    yaw+=dt*(.014+.32*Math.pow(1-near,1.2));zoom+=(1+.1*near-zoom)*e;pitch+=(FPIT*(.35+.65*near)-pitch)*e;panX-=panX*e;panY-=panY*e;return;
+  }
+  journey(dt);
+}
+// Yolculuk: Batumi'ye yaklaş → altın yayın üstünden sözleri okuyarak Bogor'a git → geri çekil
+const J_IN=4,J_GO=5,J_END=23,J_OUT=25,J_DONE=30,NEARZ=2.9;let tour=-1,wait=1.5,close=0,arrive=0;
+function journey(dt){
+  tour+=dt;const a=close=ez(tour/J_IN)*(1-ez((tour-J_OUT)/(J_DONE-J_OUT)));
+  const h=clamp((tour-J_GO)/(J_END-J_GO)),u=h<.08?h*h/.16/.92:h>.92?1-(1-h)*(1-h)/.16/.92:(h-.04)/.92; // yumuşak kalkış, sabit hız, yumuşak varış
+  arrive=Math.max(0,1-Math.abs(tour-J_END-.3)/.9)*.9;
+  const p=arcP(u),l=Math.hypot(p[0],p[1],p[2]),e=1-Math.exp(-dt*3.2);
+  const ty=-Math.atan2(p[0],p[2]),tp=Math.asin(p[1]/l)-.3,cy=FYAW+wrap(ty-FYAW)*a;
+  yaw+=wrap(cy-yaw)*e;pitch+=(FPIT+(tp-FPIT)*a-pitch)*e;zoom+=(Math.exp(a*Math.log(NEARZ))-zoom)*e;
+  const w=clamp((1-1/Math.max(1,zoom))/(1-1/NEARZ));rotM();
+  panX+=((R[0]*p[0]+R[3]*p[1]+R[6]*p[2])*w-panX)*e;panY+=((R[1]*p[0]+R[4]*p[1]+R[7]*p[2])*w-panY)*e;
+  if(tour>J_DONE){tour=-1;wait=24;close=arrive=0}
 }
 // ---- Etiketler ----
 const L=[$('t0'),$('t1'),$('km')],LO=[-1,-1,-1];
@@ -330,7 +350,7 @@ function render(){
   const s=calm?999:opened?clock-t0:0,arc=calm?1:opened?ez((s-ARC_AT)/ARC_T):0,m=calm?calmTap*2*MJ:clock-tm;
   const mg=calm?calmTap:m<MJ?ez(m/MJ):m<MH1?1:m<ME?1-ez((m-MH1)/(ME-MH1)):0,flash=calm?0:m<ME?Math.sin(clamp(m/ME)*Math.PI)*.8+Math.max(0,1-Math.abs(m-MJ)/.5):0;
   gl.clear(gl.COLOR_BUFFER_BIT);gl.uniformMatrix3fv(U.R,false,R);gl.uniform2f(U.pan,panX,panY);gl.uniform3f(U.proj,cam.px,cam.py,cam.cy);gl.uniform1f(U.dist,cam.dist);
-  gl.uniform1f(U.t,calm?1.3:clock);gl.uniform1f(U.since,s);gl.uniform1f(U.arc,arc);gl.uniform1f(U.mg,mg);gl.uniform1f(U.burst,calm?0:(m-MJ*.92)/1.5);gl.uniform1f(U.flash,flash);
+  gl.uniform1f(U.t,calm?1.3:clock);gl.uniform1f(U.since,s);gl.uniform1f(U.arc,arc);gl.uniform1f(U.mg,mg);gl.uniform1f(U.burst,calm?0:(m-MJ*.92)/1.5);gl.uniform1f(U.flash,flash+arrive);gl.uniform1f(U.fc,close);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);
   const o=opened?1:0;label(0,CP[0],-14,-4,o*clamp(arc*12)*facing(CP[0])*(1-.75*mg));label(1,CP[1],0,27,o*clamp((arc-.95)*20)*facing(CP[1])*(1-.75*mg));
   const kmOn=o*(calm?calmTap:m<ME?clamp(m*4)*clamp((ME-m)*1.6):0)*clamp((R[2]*MID[0]+R[5]*MID[1]+R[8]*MID[2])*3);
@@ -342,6 +362,7 @@ function loop(now){
   clock+=dt;if(!opened)t0=clock;
   if(!ptr.size){idle+=dt;const f=dt*60,g=Math.pow(.02,dt);yaw+=vy*f;pitch=clamp(pitch+vp*f,-1.3,1.3);vy*=g;vp*=g}
   if(!opened)yaw+=dt*.03;else if(idle>6)autopilot(dt);
+  if(idle<=6&&(close>0||tour>=0)){close*=Math.exp(-dt*2.5);arrive=0;tour=-1;wait=1;if(close<.004)close=0}
   if(turnTo&&!ptr.size){const e=1-Math.exp(-dt*2.6),o=wrap(yaw-FYAW);yaw-=o*e;pitch+=(FPIT-pitch)*e;if(Math.abs(o)<.03)turnTo=false}
   render();requestAnimationFrame(loop);
 }
@@ -382,4 +403,3 @@ if(!gl)flat();else{
 </script>
 </body>
 </html>
-<!-- v2 -->
